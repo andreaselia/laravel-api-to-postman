@@ -475,14 +475,13 @@ class ExportPostmanTest extends TestCase
             ->assertExitCode(0);
     }
 
-    public function test_json_body_format_export_works()
+    public function test_json_body_mode_export_works()
     {
         config([
             'api-postman.enable_formdata' => true,
-            'api-postman.body_format' => 'json',
+            'api-postman.body_mode' => 'json',
             'api-postman.formdata' => [
                 'field_1' => 'value_1',
-                'field_2' => 123,
             ],
         ]);
 
@@ -497,11 +496,87 @@ class ExportPostmanTest extends TestCase
         $this->assertEquals('raw', $targetRequest['request']['body']['mode']);
         $this->assertEquals('json', $targetRequest['request']['body']['options']['raw']['language']);
 
-        $rawBody = json_decode($targetRequest['request']['body']['raw'], true);
-        $this->assertEquals('value_1', $rawBody['field_1']);
-        $this->assertEquals(123, $rawBody['field_2']);
-        $this->assertArrayHasKey('field_5', $rawBody);
-        $this->assertNull($rawBody['field_5']);
+        $body = json_decode($targetRequest['request']['body']['raw'], true);
+
+        $this->assertSame('value_1', $body['field_1']);
+        $this->assertSame(1, $body['field_2']);
+        $this->assertSame(1, $body['field_5']);
+        $this->assertSame('1', $body['field_6']);
+        $this->assertSame('', $body['field_8']);
+        $this->assertSame('string', $body['field_9']);
+        $this->assertSame('', $body['field_10']);
+    }
+
+    public function test_formdata_body_mode_export_works()
+    {
+        config([
+            'api-postman.enable_formdata' => true,
+            'api-postman.body_mode' => 'formdata',
+            'api-postman.formdata' => [
+                'field_1' => 'value_1',
+            ],
+        ]);
+
+        $this->artisan('export:postman')->assertExitCode(0);
+
+        $collection = collect(json_decode(Storage::get('postman/'.config('api-postman.filename')), true)['item']);
+
+        $targetRequest = $collection
+            ->where('name', 'example/storeWithFormRequest')
+            ->first();
+
+        $this->assertEquals('formdata', $targetRequest['request']['body']['mode']);
+
+        $fields = collect($targetRequest['request']['body']['formdata']);
+
+        $this->assertCount(10, $fields);
+        $this->assertCount(10, $fields->where('type', 'text'));
+        $this->assertCount(1, $fields->where('key', 'field_1')->where('value', 'value_1'));
+    }
+
+    public function test_urlencoded_fields_keep_the_text_type()
+    {
+        config()->set('api-postman.enable_formdata', true);
+
+        $this->artisan('export:postman')->assertExitCode(0);
+
+        $collection = collect(json_decode(Storage::get('postman/'.config('api-postman.filename')), true)['item']);
+
+        $targetRequest = $collection
+            ->where('name', 'example/storeWithFormRequest')
+            ->first();
+
+        $this->assertEquals('urlencoded', $targetRequest['request']['body']['mode']);
+
+        $fields = collect($targetRequest['request']['body']['urlencoded']);
+
+        $this->assertCount(10, $fields);
+        $this->assertCount(10, $fields->where('type', 'text'));
+    }
+
+    public function test_body_mode_option_overrides_the_configured_mode()
+    {
+        config()->set('api-postman.enable_formdata', true);
+
+        $this->artisan('export:postman --body-mode=json')->assertExitCode(0);
+
+        $collection = collect(json_decode(Storage::get('postman/'.config('api-postman.filename')), true)['item']);
+
+        $targetRequest = $collection
+            ->where('name', 'example/storeWithFormRequest')
+            ->first();
+
+        $this->assertEquals('raw', $targetRequest['request']['body']['mode']);
+    }
+
+    public function test_unsupported_body_mode_throws_a_clear_exception()
+    {
+        config()->set('api-postman.body_mode', 'xml');
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('Unsupported body mode [xml], use urlencoded, formdata, json or auto.');
+
+        $this->artisan('export:postman');
     }
 
     public static function providerFormDataEnabled(): array

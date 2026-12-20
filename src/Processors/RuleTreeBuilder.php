@@ -6,42 +6,40 @@ use Illuminate\Support\Arr;
 
 class RuleTreeBuilder
 {
+    /**
+     * Build a tree from dot-notated rule keys.
+     *
+     * Every node holds the rules declared for its path and its children, so a parent
+     * such as "items" keeps both its own rules and the "items.*.price" child no matter
+     * which of the two is declared first.
+     *
+     * @return array{rules: array, children: array}
+     */
     public function build(array $rules): array
     {
-        $tree = [];
+        $tree = $this->node();
 
-        foreach ($rules as $key => $rule) {
-            Arr::set($tree, $key, $rule);
-        }
+        foreach ($rules as $field => $fieldRules) {
+            $node = &$tree;
 
-        return $this->processTree($tree);
-    }
+            foreach (explode('.', (string) $field) as $segment) {
+                if (! isset($node['children'][$segment])) {
+                    $node['children'][$segment] = $this->node();
+                }
 
-    protected function processTree(array $tree): array
-    {
-        $result = [];
-
-        foreach ($tree as $key => $value) {
-            if ($key === '*') {
-                return [$this->processValue($value)];
+                $node = &$node['children'][$segment];
             }
 
-            $result[$key] = $this->processValue($value);
+            $node['rules'] = Arr::wrap($fieldRules);
+
+            unset($node);
         }
 
-        return $result;
+        return $tree;
     }
 
-    protected function processValue($value)
+    protected function node(): array
     {
-        if (is_array($value)) {
-            // Check if it's a numeric array (rules) or associative array (nested keys)
-            if (Arr::isAssoc($value) || (isset($value[0]) && is_array($value[0])) || isset($value['*'])) {
-                return $this->processTree($value);
-            }
-            return $value;
-        }
-
-        return $value;
+        return ['rules' => [], 'children' => []];
     }
 }

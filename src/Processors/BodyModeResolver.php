@@ -2,37 +2,47 @@
 
 namespace AndreasElia\PostmanGenerator\Processors;
 
+use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rules\Dimensions;
+use Illuminate\Validation\Rules\File;
 
 class BodyModeResolver
 {
-    public function resolve(array $rules): string
+    /** @var string[] */
+    protected array $fileRules = ['file', 'image', 'mimes', 'mimetypes', 'extensions', 'dimensions'];
+
+    /**
+     * Pick a body mode for a set of rules: formdata when a file is expected,
+     * json when the rules contain nested fields, otherwise urlencoded.
+     */
+    public function resolve(Collection|array $rules): string
     {
-        $fileRules = ['file', 'image', 'mimes', 'upload', 'dimensions'];
+        $rules = collect($rules);
 
-        $hasNested = false;
-        foreach ($rules as $fieldName => $rule) {
-            if (str_contains($fieldName, '.') || str_contains($fieldName, '*')) {
-                $hasNested = true;
-            }
-
-            if (is_string($rule)) {
-                $ruleStr = $rule;
-            } elseif (is_array($rule)) {
-                $ruleStr = implode('|', array_filter(array_map(function ($r) {
-                    return is_string($r) ? $r : (is_object($r) ? get_class($r) : '');
-                }, $rule)));
-            } else {
-                $ruleStr = is_object($rule) ? get_class($rule) : '';
-            }
-
-            foreach ($fileRules as $fileRule) {
-                if (Str::contains($ruleStr, $fileRule)) {
-                    return 'formdata';
-                }
-            }
+        if ($rules->contains(fn ($fieldRules) => $this->isFile($fieldRules))) {
+            return 'formdata';
         }
 
-        return $hasNested ? 'json' : 'default';
+        if ($rules->keys()->contains(fn ($field) => str_contains((string) $field, '.'))) {
+            return 'json';
+        }
+
+        return 'urlencoded';
+    }
+
+    /**
+     * Whether the rules of a field expect an uploaded file.
+     */
+    public function isFile(mixed $fieldRules): bool
+    {
+        return collect(Arr::wrap($fieldRules))->contains(function ($rule) {
+            if ($rule instanceof File || $rule instanceof Dimensions) {
+                return true;
+            }
+
+            return is_string($rule) && in_array(strtolower(Str::before($rule, ':')), $this->fileRules, true);
+        });
     }
 }

@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Support\Stringable;
 use Illuminate\Validation\ValidationRuleParser;
+use InvalidArgumentException;
 use ReflectionClass;
 use ReflectionFunction;
 
@@ -27,9 +28,22 @@ class RouteProcessor
 
     private array $output;
 
+    /** @var string[] */
+    private array $bodyModes = ['urlencoded', 'formdata', 'json', 'auto'];
+
     public function __construct(Repository $config, Router $router)
     {
         $this->config = $config['api-postman'];
+
+        $bodyMode = $this->config['body_mode'] ?? 'urlencoded';
+
+        if (! in_array($bodyMode, $this->bodyModes, true)) {
+            throw new InvalidArgumentException(sprintf(
+                'Unsupported body mode [%s], use %s.',
+                $bodyMode,
+                Str::of(implode(', ', $this->bodyModes))->replaceLast(', ', ' or ')
+            ));
+        }
 
         $this->router = $router;
 
@@ -171,72 +185,71 @@ class RouteProcessor
                 if ($method === 'GET') {
                     return $collection->mergeRecursive([
                         'url' => [
-                            'query' => $rules->map(fn ($rule, $name) => [
-                                'key' => $name,
-                                'value' => $this->config['formdata'][$name] ?? null,
-                                'description' => $this->config['print_rules'] ? $this->parseRulesIntoHumanReadable($name, $rule) : null,
-                                'disabled' => false,
-                            ])->values()->all(),
+                            'query' => $this->fields($rules)->map(fn ($field) => array_merge($field, ['disabled' => false]))->all(),
                         ],
                     ]);
                 }
 
-                $bodyMode = $this->config['body_mode'] ?? 'default';
-
-                if ($bodyMode === 'auto') {
-                    $bodyMode = (new BodyModeResolver)->resolve($rules->all());
-                }
-
-                if ($bodyMode === 'default') {
-                    if (($this->config['body_format'] ?? 'urlencoded') === 'json') {
-                        return $collection->put('body', [
-                            'mode' => 'raw',
-                            'raw' => json_encode($rules->mapWithKeys(fn ($rule, $name) => [$name => $this->config['formdata'][$name] ?? null])->all(), JSON_PRETTY_PRINT),
-                            'options' => [
-                                'raw' => [
-                                    'language' => 'json',
-                                ],
-                            ],
-                        ]);
-                    }
-
-                    return $collection->put('body', [
-                        'mode' => 'urlencoded',
-                        'urlencoded' => $rules->map(fn ($rule, $name) => [
-                            'key' => $name,
-                            'value' => $this->config['formdata'][$name] ?? null,
-                            'description' => $this->config['print_rules'] ? $this->parseRulesIntoHumanReadable($name, $rule) : null,
-                        ])->values()->all(),
-                    ]);
-                }
-
-                if ($bodyMode === 'json') {
-                    return $collection->put('body', [
-                        'mode' => 'raw',
-                        'raw' => json_encode((new RequestSchemaBuilder)->build($rules->all()), JSON_PRETTY_PRINT),
-                        'options' => [
-                            'raw' => [
-                                'language' => 'json',
-                            ],
-                        ],
-                    ]);
-                }
-
-                if ($bodyMode === 'formdata') {
-                    return $collection->put('body', [
-                        'mode' => 'formdata',
-                        'formdata' => $rules->map(fn ($rule, $name) => [
-                            'key' => $name,
-                            'value' => $this->config['formdata'][$name] ?? null,
-                            'description' => $this->config['print_rules'] ? $this->parseRulesIntoHumanReadable($name, $rule) : null,
-                            'type' => 'text',
-                        ])->values()->all(),
-                    ]);
-                }
-
-                return $collection;
+                return $collection->put('body', $this->processBody($rules));
             })
             ->all();
+    }
+
+    protected function processBody(Collection $rules): array
+    {
+        $bodyMode = $this->config['body_mode'] ?? 'urlencoded';
+
+        if ($bodyMode === 'auto') {
+            $bodyMode = (new BodyModeResolver)->resolve($rules);
+        }
+
+        if ($bodyMode === 'json') {
+            return [
+                'mode' => 'raw',
+                'raw' => json_encode(
+                    (new RequestSchemaBuilder)->build($rules->all(), $this->config['formdata'] ?? []),
+                    JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES
+                ),
+                'options' => [
+                    'raw' => [
+                        'language' => 'json',
+                    ],
+                ],
+            ];
+        }
+
+        if ($bodyMode === 'formdata') {
+            $resolver = new BodyModeResolver;
+
+            return [
+                'mode' => 'formdata',
+                'formdata' => $this->fields($rules)
+                    ->map(fn ($field) => array_merge(
+                        $field,
+                        $resolver->isFile($rules[$field['key']]) ? ['type' => 'file', 'src' => ''] : ['type' => 'text']
+                    ))
+                    ->all(),
+            ];
+        }
+
+        return [
+            'mode' => 'urlencoded',
+            'urlencoded' => $this->fields($rules)->map(fn ($field) => array_merge($field, ['type' => 'text']))->all(),
+        ];
+    }
+
+    /**
+     * Turn the rules keyed by field name into Postman key/value fields.
+     */
+    protected function fields(Collection $rules): Collection
+    {
+        return $rules
+            ->map(fn ($fieldRules, $name) => [
+                'key' => $name,
+                'value' => $this->config['formdata'][$name] ?? null,
+                'description' => $this->config['print_rules'] ? $this->parseRulesIntoHumanReadable($name, $fieldRules) : null,
+            ])
+            ->values();
     }
 
     protected function processResponse(string $method, array $action): array
@@ -322,10 +335,6 @@ class RouteProcessor
 
     protected function parseRulesIntoHumanReadable($attribute, $rules): string
     {
-        if (is_string($rules)) {
-            $rules = preg_split('/\s*\|\s*/', $rules);
-        }
-
         // ... bail if user has asked for non interpreted strings:
         if (! $this->config['rules_to_human_readable']) {
             foreach ($rules as $i => $rule) {
