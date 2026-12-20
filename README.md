@@ -14,6 +14,8 @@ The generator works for the latest version of the Postman Schema at the time of 
 
 ## Installation
 
+The package supports Laravel 12 and 13 on PHP 8.2 or newer.
+
 Install the package:
 
 ```bash
@@ -77,7 +79,7 @@ Click [here](/config/api-postman.php) to view the config attributes.
 
 ## Usage
 
-The collection is saved in the `postman` directory of the disk configured by the `disk` option (the `local` disk by default, which is `storage/app/private` on Laravel 11+ and `storage/app` on older versions). The full path is printed once the export has finished.
+The collection is saved in the `postman` directory of the disk configured by the `disk` option (the `local` disk by default, which is `storage/app/private` in a default installation). The full path is printed once the export has finished.
 
 To use the command simply run:
 
