@@ -80,11 +80,11 @@ class RouteProcessor
 
                 $routeHeaders = $this->config['headers'];
 
-                if ($this->authentication && in_array($this->config['auth_middleware'], $middlewares)) {
+                if ($this->authentication && $this->requiresAuthentication($middlewares)) {
                     $routeHeaders[] = $this->authentication->toArray();
                 }
 
-                $uri = Str::of($route->uri())->replaceMatches('/{([[:alnum:]_]+)}/', ':$1');
+                $uri = Str::of($route->uri())->replaceMatches('/{([[:alnum:]_]+)\??}/', ':$1');
 
                 if ($this->config['include_doc_comments']) {
                     $description = (new DocBlockProcessor)($reflectionMethod);
@@ -92,10 +92,14 @@ class RouteProcessor
 
                 $data = [
                     'name' => $route->uri(),
-                    'request' => $this->processRequest(
-                        $method,
-                        $uri,
-                        $this->config['enable_formdata'] ? (new FormDataProcessor)->process($reflectionMethod) : collect()
+                    'request' => array_merge(
+                        $this->processRequest(
+                            $method,
+                            $uri,
+                            $this->config['enable_formdata'] ? (new FormDataProcessor)->process($reflectionMethod) : collect(),
+                            $routeHeaders
+                        ),
+                        ['description' => $description ?? '']
                     ),
                     'response' => [],
 
@@ -103,8 +107,6 @@ class RouteProcessor
                         'disableBodyPruning' => $this->config['protocol_profile_behavior']['disable_body_pruning'] ?? false,
                     ],
                 ];
-
-                $data['request']['description'] = $description ?? '';
 
                 if ($this->config['structured']) {
                     $routeNameSegments = (
@@ -129,23 +131,32 @@ class RouteProcessor
         }
     }
 
-    protected function processRequest(string $method, Stringable $uri, Collection $rules): array
+    protected function requiresAuthentication(array $middlewares): bool
     {
-        $headers = collect($this->config['headers'])
-            ->push($this->authentication?->toArray())
-            ->filter()
-            ->values()
-            ->all();
+        // Match the configured middleware, as well as any auth guard (e.g. auth:sanctum)
+        return collect($middlewares)->contains(function ($middleware) {
+            return is_string($middleware) && (
+                $middleware === $this->config['auth_middleware']
+                || $middleware === 'auth'
+                || Str::startsWith($middleware, 'auth:')
+            );
+        });
+    }
 
+    protected function processRequest(string $method, Stringable $uri, Collection $rules, array $headers): array
+    {
         return collect([
             'method' => strtoupper($method),
-            'header' => $headers,
+            'header' => collect($headers)
+                ->filter()
+                ->values()
+                ->all(),
             'url' => [
                 'raw' => '{{base_url}}/'.$uri,
                 'host' => ['{{base_url}}'],
                 'path' => $uri->explode('/')->filter()->all(),
                 'variable' => $uri
-                    ->matchAll('/(?<={)[[:alnum:]]+(?=})/m')
+                    ->matchAll('/(?<=:)[[:alnum:]_]+/')
                     ->transform(function ($variable) {
                         return ['key' => $variable, 'value' => ''];
                     })
@@ -160,7 +171,7 @@ class RouteProcessor
                 if ($method === 'GET') {
                     return $collection->mergeRecursive([
                         'url' => [
-                            'query' => $rules->transform(fn ($rule, $name) => [
+                            'query' => $rules->map(fn ($rule, $name) => [
                                 'key' => $name,
                                 'value' => $this->config['formdata'][$name] ?? null,
                                 'description' => $this->config['print_rules'] ? $this->parseRulesIntoHumanReadable($name, $rule) : null,
@@ -177,7 +188,7 @@ class RouteProcessor
                 }
 
                 if ($bodyMode === 'default') {
-                    if ($this->config['body_format'] === 'json') {
+                    if (($this->config['body_format'] ?? 'urlencoded') === 'json') {
                         return $collection->put('body', [
                             'mode' => 'raw',
                             'raw' => json_encode($rules->mapWithKeys(fn ($rule, $name) => [$name => $this->config['formdata'][$name] ?? null])->all(), JSON_PRETTY_PRINT),
@@ -312,23 +323,19 @@ class RouteProcessor
     protected function parseRulesIntoHumanReadable($attribute, $rules): string
     {
         if (is_string($rules)) {
-            $rules = explode('|', $rules);
+            $rules = preg_split('/\s*\|\s*/', $rules);
         }
 
         // ... bail if user has asked for non interpreted strings:
         if (! $this->config['rules_to_human_readable']) {
-            if (is_array($rules)) {
-                foreach ($rules as $i => $rule) {
-                    // because we don't support custom rule classes, we remove them from the rules
-                    if (is_object($rule) && ! method_exists($rule, '__toString')) {
-                        unset($rules[$i]);
-                    }
+            foreach ($rules as $i => $rule) {
+                // because we don't support custom rule classes, we remove them from the rules
+                if (is_subclass_of($rule, Rule::class) || (is_object($rule) && ! method_exists($rule, '__toString'))) {
+                    unset($rules[$i]);
                 }
             }
 
-            return is_array($rules)
-                ? implode(', ', array_map(fn ($rule) => (string) $rule, $rules))
-                : (is_object($rules) ? $this->safelyStringifyClassBasedRule($rules) : (string) $rules);
+            return is_array($rules) ? implode(', ', $rules) : $this->safelyStringifyClassBasedRule($rules);
         }
 
         /*
