@@ -14,7 +14,7 @@ The generator works for the latest version of the Postman Schema at the time of 
 
 ## Installation
 
-The package supports Laravel 12 and 13 on PHP 8.2 or newer.
+The package supports Laravel 12 and 13 on PHP 8.3 or newer.
 
 Install the package:
 
