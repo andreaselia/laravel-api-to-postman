@@ -507,6 +507,69 @@ class ExportPostmanTest extends TestCase
         $this->assertSame('', $body['field_10']);
     }
 
+    public function test_json_body_mode_builds_nested_structures_from_the_rules()
+    {
+        config([
+            'api-postman.enable_formdata' => true,
+            'api-postman.body_mode' => 'json',
+            'api-postman.formdata' => [
+                'user.email' => 'jane@example.com',
+            ],
+        ]);
+
+        $this->artisan('export:postman')->assertExitCode(0);
+
+        $collection = collect(json_decode(Storage::get('postman/'.config('api-postman.filename')), true)['item']);
+
+        $targetRequest = $collection
+            ->where('name', 'example/storeNested')
+            ->first();
+
+        $this->assertEquals('raw', $targetRequest['request']['body']['mode']);
+
+        $this->assertSame([
+            'user' => [
+                'name' => 'string',
+                'email' => 'jane@example.com',
+            ],
+            'items' => [
+                [
+                    'price' => 0,
+                    'quantity' => 1,
+                ],
+            ],
+            'tags' => ['string'],
+            'status' => 'draft',
+            'published_at' => '2026-01-01',
+            'active' => true,
+        ], json_decode($targetRequest['request']['body']['raw'], true));
+    }
+
+    public function test_auto_body_mode_picks_the_mode_from_the_rules()
+    {
+        config([
+            'api-postman.enable_formdata' => true,
+            'api-postman.body_mode' => 'auto',
+        ]);
+
+        $this->artisan('export:postman')->assertExitCode(0);
+
+        $collection = collect(json_decode(Storage::get('postman/'.config('api-postman.filename')), true)['item']);
+
+        $flatRequest = $collection->where('name', 'example/storeWithFormRequest')->first();
+        $nestedRequest = $collection->where('name', 'example/storeNested')->first();
+        $uploadRequest = $collection->where('name', 'example/upload')->first();
+
+        $this->assertEquals('urlencoded', $flatRequest['request']['body']['mode']);
+        $this->assertEquals('raw', $nestedRequest['request']['body']['mode']);
+        $this->assertEquals('formdata', $uploadRequest['request']['body']['mode']);
+
+        $fields = collect($uploadRequest['request']['body']['formdata']);
+
+        $this->assertCount(1, $fields->where('key', 'title')->where('type', 'text'));
+        $this->assertCount(1, $fields->where('key', 'avatar')->where('type', 'file')->where('src', ''));
+    }
+
     public function test_formdata_body_mode_export_works()
     {
         config([

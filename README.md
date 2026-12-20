@@ -8,8 +8,6 @@ This package allows you to automatically generate a Postman collection based on 
 
 For ```POST``` and ```PUT``` requests that utilizes a FormRequest, you can optionally scaffold the request, and publish rules in raw or human readable format.
 
-The request body can be exported in two formats: `urlencoded` (default) and `json`. You can configure this in the `api-postman.php` config file using the `body_format` attribute.
-
 ## Postman Schema
 
 The generator works for the latest version of the Postman Schema at the time of publication (v2.1.0).
@@ -25,25 +23,54 @@ composer require andreaselia/laravel-api-to-postman
 Publish the config file:
 
 ```bash
-php artisan vendor:publish --tag="config"
+php artisan vendor:publish --provider="AndreasElia\PostmanGenerator\PostmanGeneratorServiceProvider"
 ```
 
 ## Configuration
 
 You can modify any of the `api-postman.php` config values to suit your export requirements.
 
-### JSON Support
+### Body Mode
 
-You can configure the request body format to be exported as `json` by updating the `body_format` attribute in your `api-postman.php` config file:
+With `enable_formdata` turned on, the request body of `POST`, `PUT` and `PATCH` routes that use a FormRequest is built from its validation rules. The `body_mode` option controls the format:
+
+- `urlencoded` (default): key/value pairs.
+- `formdata`: multipart form data, where `file`, `image`, `mimes` and similar rules become file fields.
+- `json`: a raw JSON body generated from the rules. Nested fields (`user.name`) become objects, wildcard fields (`items.*.price`) become arrays, and each value is an example based on the rule types.
+- `auto`: `formdata` when a file is expected, `json` when the rules contain nested fields, otherwise `urlencoded`.
 
 ```php
-'body_format' => 'json',
+'body_mode' => 'json',
 ```
 
-You can also specify the `body_mode` to automatically detect if the request should be `json` or `formdata` (e.g. when uploading files):
+For example, these rules:
 
 ```php
-'body_mode' => 'auto',
+'user.name' => 'required|string',
+'user.email' => 'required|email',
+'items.*.price' => 'required|numeric',
+```
+
+generate this body:
+
+```json
+{
+    "user": {
+        "name": "string",
+        "email": "user@example.com"
+    },
+    "items": [
+        {
+            "price": 0
+        }
+    ]
+}
+```
+
+Values in the `formdata` config option take precedence over the generated examples, and the mode can be overridden for a single export:
+
+```bash
+php artisan export:postman --body-mode=json
 ```
 
 Click [here](/config/api-postman.php) to view the config attributes.

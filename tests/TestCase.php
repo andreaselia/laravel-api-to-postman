@@ -22,6 +22,8 @@ class TestCase extends \Orchestra\Testbench\TestCase
             $router->get('showWithReflectionMethod', [ExampleController::class, 'showWithReflectionMethod'])->name('show-with-reflection-method');
             $router->post('storeWithFormRequest', [ExampleController::class, 'storeWithFormRequest'])->name('store-with-form-request');
             $router->get('getWithFormRequest', [ExampleController::class, 'getWithFormRequest'])->name('get-with-form-request');
+            $router->post('storeNested', [ExampleController::class, 'storeNested'])->name('store-nested');
+            $router->post('upload', [ExampleController::class, 'upload'])->name('upload');
             $router->get('phpDocRoute', [ExampleController::class, 'phpDocRoute'])->name('php-doc-route');
             $router->get('secured', [ExampleController::class, 'index'])->middleware('auth:api')->name('secured');
             $router->get('sanctum', [ExampleController::class, 'index'])->middleware('auth:sanctum')->name('sanctum');

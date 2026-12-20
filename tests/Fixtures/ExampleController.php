@@ -41,6 +41,16 @@ class ExampleController extends Controller
         return 'getWithFormRequest';
     }
 
+    public function storeNested(NestedFormRequest $request): string
+    {
+        return 'storeNested';
+    }
+
+    public function upload(UploadFormRequest $request): string
+    {
+        return 'upload';
+    }
+
     /**
      * This is the php doc route.
      * Which is also multi-line.
