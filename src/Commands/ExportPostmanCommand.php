@@ -14,7 +14,8 @@ class ExportPostmanCommand extends Command
     /** @var string */
     protected $signature = 'export:postman
                             {--bearer= : The bearer token to use on your endpoints}
-                            {--basic= : The basic auth to use on your endpoints}';
+                            {--basic= : The basic auth to use on your endpoints}
+                            {--body-mode= : How request bodies are exported (urlencoded, formdata, json or auto)}';
 
     /** @var string */
     protected $description = 'Automatically generate a Postman collection for your API routes';
@@ -32,6 +33,10 @@ class ExportPostmanCommand extends Command
                 'method' => filled($this->option('bearer')) ? 'bearer' : 'basic',
                 'token' => filled($this->option('bearer')) ? $this->option('bearer') : $this->option('basic'),
             ]);
+        }
+
+        if (filled($this->option('body-mode'))) {
+            config()->set('api-postman.body_mode', $this->option('body-mode'));
         }
 
         if (filled(config('api-postman.authentication.method')) && blank(config('api-postman.authentication.token'))) {

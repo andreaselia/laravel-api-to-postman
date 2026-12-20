@@ -109,6 +109,24 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Body Mode
+    |--------------------------------------------------------------------------
+    |
+    | How the request body of routes with a FormRequest is exported.
+    |
+    | "urlencoded" - key/value pairs (the default)
+    | "formdata"   - multipart form data, file rules become file fields
+    | "json"       - a raw JSON body built from the validation rules, with
+    |                nested fields (user.name) and arrays (items.*.price)
+    | "auto"       - formdata when a file is expected, json when the rules
+    |                contain nested fields, otherwise urlencoded
+    |
+    */
+
+    'body_mode' => 'urlencoded', // @requires: 'enable_formdata' ===  true
+
+    /*
+    |--------------------------------------------------------------------------
     | Parse Form Request Rules
     |--------------------------------------------------------------------------
     |
