@@ -53,7 +53,7 @@ class ValueResolver
         }
 
         if ($names->contains('date_format')) {
-            return date($rules->firstWhere('name', 'date_format')['parameters'], mktime(0, 0, 0, 1, 1, 2026));
+            return date($this->firstParameter($rules->firstWhere('name', 'date_format')['parameters']), mktime(0, 0, 0, 1, 1, 2026));
         }
 
         if ($names->contains('date')) {
@@ -76,9 +76,16 @@ class ValueResolver
      */
     protected function firstOption(Collection $rules): string
     {
-        $parameters = $rules->firstWhere('name', 'in')['parameters'];
+        return $this->firstParameter($rules->firstWhere('name', 'in')['parameters']);
+    }
 
-        return trim(Str::before($parameters, ','), '"');
+    /**
+     * Read the first parameter the way the validator does (ValidationRuleParser::parseParameters()),
+     * so that quoted values written by Rule::in() and rules taking several formats keep their meaning.
+     */
+    protected function firstParameter(string $parameters): string
+    {
+        return (string) (str_getcsv($parameters, escape: '\\')[0] ?? '');
     }
 
     protected function castNumeric(string $value, Collection $names): mixed

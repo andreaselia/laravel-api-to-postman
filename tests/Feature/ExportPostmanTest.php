@@ -3,6 +3,7 @@
 namespace AndreasElia\PostmanGenerator\Tests\Feature;
 
 use AndreasElia\PostmanGenerator\Tests\Fixtures\CollectionHelpersTrait;
+use AndreasElia\PostmanGenerator\Tests\Fixtures\ExampleValuesFormRequest;
 use AndreasElia\PostmanGenerator\Tests\TestCase;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Storage;
@@ -543,6 +544,36 @@ class ExportPostmanTest extends TestCase
             'published_at' => '2026-01-01',
             'active' => true,
         ], json_decode($targetRequest['request']['body']['raw'], true));
+    }
+
+    public function test_json_body_mode_example_values_pass_the_validation_rules()
+    {
+        config([
+            'api-postman.enable_formdata' => true,
+            'api-postman.body_mode' => 'json',
+        ]);
+
+        $this->artisan('export:postman')->assertExitCode(0);
+
+        $collection = collect(json_decode(Storage::get('postman/'.config('api-postman.filename')), true)['item']);
+
+        $targetRequest = $collection
+            ->where('name', 'example/storeValues')
+            ->first();
+
+        $body = json_decode($targetRequest['request']['body']['raw'], true);
+
+        $this->assertSame([
+            'starts_on' => '2026-01-01',
+            'starts_at' => '2026-01-01 00:00:00',
+            'size' => 'small,medium',
+            'nickname' => 'say "hi"',
+            'status' => 'draft',
+        ], $body);
+
+        $validator = validator($body, (new ExampleValuesFormRequest)->rules());
+
+        $this->assertTrue($validator->passes(), json_encode($validator->errors()->all()));
     }
 
     public function test_auto_body_mode_picks_the_mode_from_the_rules()
