@@ -42,3 +42,13 @@ jobs:
 
       - name: Execute tests via PHPUnit
         run: vendor/bin/phpunit --stop-on-failure
+  status:
+    needs: tests
+    if: always()
+    runs-on: ubuntu-latest
+    name: Tests passed
+    steps:
+      - name: Check the matrix result
+        run: |
+          echo "tests: ${{ needs.tests.result }}"
+          test "${{ needs.tests.result }}" = "success"
