@@ -46,6 +46,11 @@ class ExampleController extends Controller
         return 'storeNested';
     }
 
+    public function storeValues(ExampleValuesFormRequest $request): string
+    {
+        return 'storeValues';
+    }
+
     public function upload(UploadFormRequest $request): string
     {
         return 'upload';

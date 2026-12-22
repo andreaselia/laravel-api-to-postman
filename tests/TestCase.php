@@ -23,6 +23,7 @@ class TestCase extends \Orchestra\Testbench\TestCase
             $router->post('storeWithFormRequest', [ExampleController::class, 'storeWithFormRequest'])->name('store-with-form-request');
             $router->get('getWithFormRequest', [ExampleController::class, 'getWithFormRequest'])->name('get-with-form-request');
             $router->post('storeNested', [ExampleController::class, 'storeNested'])->name('store-nested');
+            $router->post('storeValues', [ExampleController::class, 'storeValues'])->name('store-values');
             $router->post('upload', [ExampleController::class, 'upload'])->name('upload');
             $router->get('phpDocRoute', [ExampleController::class, 'phpDocRoute'])->name('php-doc-route');
             $router->get('secured', [ExampleController::class, 'index'])->middleware('auth:api')->name('secured');
